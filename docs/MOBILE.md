@@ -3,6 +3,15 @@
 How to run the Expo app on a real phone against the services on your laptop, and a checklist for trying the sign-in
 work by hand. Commands run from the repo root unless a step says otherwise.
 
+> **Only on a network you trust.** This setup makes local Supabase (Docker publishes it on every address) and the API
+> (`--host 0.0.0.0`) reachable by every device on the same network, not just your phone. The local stack has default
+> credentials, no TLS and no rate limiting, and Supabase says it must never be exposed to outside traffic
+> ([local development workflow](https://supabase.com/docs/guides/local-development/cli-workflows)). On an untrusted
+> network, Supabase's advice is to bind the stack to `127.0.0.1` only
+> ([local development overview](https://supabase.com/docs/guides/local-development)), which also shuts the phone out. So
+> on a café, campus or other shared network, don't test on the phone: use a network you control, such as your home
+> Wi-Fi.
+
 ## What you need
 
 - The phone and the laptop on the same Wi-Fi network. Guest networks often block devices from reaching each other.
@@ -30,7 +39,7 @@ the laptop only. `0.0.0.0` accepts them from the network too, so the phone can r
 extra: Docker publishes it on every address (`0.0.0.0:54321`). The first time, macOS may ask whether Python or Node may
 accept incoming connections. Allow it, or the phone gets no answer.
 
-Stop Supabase with `npx supabase stop` when you are done, to free its containers.
+When you are done, stop everything: see the last step of [the checklist](#4-phone-checklist).
 
 ## 2. The `.env` files
 
@@ -109,6 +118,8 @@ mv apps/mobile/.env.off apps/mobile/.env
 
 ## 4. Phone checklist
 
+Steps 1 to 8 quote the English screen text, so they assume the phone is set to English. Step 9 switches the language.
+
 Use a fresh, made-up address for each sign-up, such as `victor+1@example.com`. Local Supabase sends no real email:
 every message lands in Mailpit, at <http://127.0.0.1:54324> on the laptop. Locally, email confirmation is off, so a
 sign-up signs you in straight away. Step 3 turns it on for a while.
@@ -151,6 +162,13 @@ sign-up signs you in straight away. Step 3 turns it on for a while.
    home **Olá, treino-tracker**, "O ID da sua conta: …" and **Sair**. Switch back to English the same way and check
    that the English text returns.
 
+10. **Clean up.** Stop the API and Metro with Ctrl+C in their terminals, then stop Supabase, which frees its containers
+    and closes the ports the other devices on the network could reach:
+
+    ```bash
+    npx supabase stop
+    ```
+
 If anything differs, note the step, what you saw and the time. For auth problems, `docker logs supabase_auth_treino-tracker-v2`
 shows what Supabase Auth did.
 
@@ -160,14 +178,20 @@ shows what Supabase Auth did.
 
 An access token lasts an hour. supabase-js refreshes it on a timer while the app is in the foreground (the app starts
 and stops the timer with the app state). The timer checks every 30 seconds and refreshes once less than 90 seconds are
-left. After a failed refresh it waits 60 seconds before trying again.
+left.
 
 This walk-through exercises **two paths**:
 
 - **supabase-js's own refresh timer** failing because there is no network. The library keeps the stored session after
   a network failure, so the app must stay signed in.
-- **Reading the access token** (`getAccessToken`, when you tap **Try again**) after the token has expired with no
-  network. The library tries to refresh first, can't, and the app must report a network error, not "signed out".
+- **Reading the access token** (`getAccessToken`) after the token has expired with no network, when the app comes
+  back to the foreground and refetches the home data. The library tries to refresh first and can't.
+
+**By hand, this only proves that the session is kept.** The home screen shows the same message for every error (a known
+gap in the [roadmap](ROADMAP.md)), so the screen can't tell you that the failure was reported as `network_error`. That
+part is covered by one automated test: `session.test.tsx`, "reports a failed refresh that could not reach Supabase as a
+network error, not as signed out". No test checks that the API client passes that error on without signing out. It
+does today, because it simply awaits `getAccessToken`, but nothing guards it.
 
 It does **not** exercise the API client's own refresh, the one that runs when our API answers `token_expired` and the
 refresh then can't reach Supabase (the `unavailable` result in [API_AUTH.md](API_AUTH.md#when-the-refresh-fails)). By
@@ -177,6 +201,13 @@ ahead of expiry, so the API rarely sees an expired token at all. These are cover
 - that path: `api-client.test.ts`, the `token_expired` tests
 - a 5xx from Supabase during a refresh, and the three refresh results: `session.test.tsx`, "tokens for the API client"
 - the 15-second request timeout: `api-client.test.ts`, `timeout`
+
+### Why the home screen stays quiet while offline
+
+The home data is fetched when the screen opens, when the app comes back to the foreground (once the data is older than
+60 seconds), and when you tap **Try again**, which only appears after an error. Nothing refetches it while the app just
+stays open: there is no polling, and the app doesn't watch the network state. So with the app left in front, going
+offline shows no error at all. The steps below send the app to the background and back to make it refetch.
 
 ### Steps
 
@@ -202,23 +233,54 @@ ahead of expiry, so the API rarely sees an expired token at all. These are cover
 
    Each refresh adds a row and revokes the previous one. Run it again after a minute: there are new rows, and exactly
    one has `revoked = false`.
-4. **Go offline.** Turn on airplane mode, with Wi-Fi off. **Keep the app open on the home screen** for at least 3
-   minutes, longer than the token's lifetime.
-5. **What you should see while offline:**
-   - The app stays on the home screen, and your ID is still shown (it was already loaded).
-   - It never jumps to the sign-in screen.
-   - Tap **Try again**: you see "We couldn't load your account." and stay on home.
-   - In Studio on the laptop, the query in step 3 shows no new rows.
-6. **Go back online.** Turn airplane mode off. Within about a minute the timer refreshes (a new row in step 3's query).
-   Tap **Try again**: your ID comes back. You were never asked to sign in.
-7. **Fail condition.** If the sign-in screen appears at any point during steps 4 to 6, that is a bug. Note the time and
-   save `docker logs supabase_auth_treino-tracker-v2`.
-8. **Restore the token lifetime**, and restart Supabase:
+4. **Stop the screen from locking.** Note your current setting first, so you can put it back.
+   - iPhone: Settings → Display & Brightness → Auto-Lock → Never.
+   - Android: Settings → Display → Screen timeout → the longest option (the menu names vary by maker).
 
-   ```bash
-   git checkout supabase/config.toml && npx supabase stop && npx supabase start
+   A locked screen takes the app out of the foreground, which stops the refresh timer, and the test would no longer
+   exercise it.
+5. **Go offline, with the app in front.** Turn on airplane mode, with Wi-Fi off. Keep the app open on the home screen
+   for at least 3 minutes, longer than the token's lifetime. What you should see:
+   - The app stays on the home screen, your ID is still shown, and the sign-in screen never appears.
+   - No error and no **Try again** (see [why](#why-the-home-screen-stays-quiet-while-offline)).
+   - In Studio on the laptop, the query from step 3 shows no new rows.
+6. **Send the app to the background and bring it back, still offline.** Go to the phone's home screen, wait a few
+   seconds, and open Expo Go again. Coming back counts as focus, and the home data is older than 60 seconds, so the app
+   refetches it. That needs a fresh token, which needs a refresh that can't reach Supabase. Keep the app in front while
+   you wait, because the query pauses its retries while the app is in the background. What you should see:
+   - "We couldn't load your account." and **Try again** appear.
+   - The ID stays on screen under the message.
+   - The sign-in screen never appears.
+
+   **How long it takes**, from the code of the installed versions (supabase-js 2.119.0, TanStack Query 5.106.1):
+   - **The first try needs a refresh.** If no refresh has failed in the last 60 seconds, supabase-js keeps retrying it
+     for close to 30 seconds (about 25 seconds if each offline request fails at once). If one failed less than 60
+     seconds ago, supabase-js answers with that remembered failure straight away.
+   - **The query then retries 3 times**, after 1, 2 and 4 seconds, and each retry gets the remembered failure at once.
+   - **So expect roughly 7 to 35 seconds after the app comes back.** That assumes the phone fails each offline request
+     immediately, which is the usual airplane-mode behaviour but which I haven't measured on a device. If the requests
+     hang instead, each one waits for the phone's own network timeout. Nothing in supabase-js or in the app sets a
+     timeout for a refresh, so I can't give an upper bound for that case. If no message has appeared after 2 minutes,
+     note it as a finding.
+7. **Go back online.** Turn airplane mode off and Wi-Fi on. **Wait a full minute before tapping Try again.**
+   supabase-js remembers a failed refresh for 60 seconds and answers with that failure, so tapping sooner can show the
+   error again (still without signing you out). Once the minute is up, the timer refreshes (a new row in step 3's
+   query). Tap **Try again**: the message and the button go away, and the ID stays. You were never asked to sign in.
+8. **Fail condition.** If the sign-in screen appears at any point during steps 5 to 7, that is a bug. Note the time and
+   save `docker logs supabase_auth_treino-tracker-v2`.
+9. **Optional: the opposite case.** A refresh that Supabase *refuses* must sign you out. This needs the short token
+   lifetime still on, so do it before step 11. With the phone online and the app on home, run this in Studio, with
+   your ID:
+
+   ```sql
+   delete from auth.sessions where user_id = '<your id>';
    ```
 
-**Optional: the opposite case.** A refresh that Supabase *refuses* must sign you out. With the short lifetime still on
-and the app on home, run `delete from auth.sessions where user_id = '<your id>';` in Studio. At the next refresh
-(within about a minute) Supabase refuses the refresh token, and the app should go to the sign-in screen by itself.
+   At the next refresh (within about a minute) Supabase refuses the refresh token, and the app should go to the
+   sign-in screen by itself.
+10. **Put auto-lock back** to the setting you noted in step 4.
+11. **Restore the token lifetime**, and restart Supabase:
+
+    ```bash
+    git checkout supabase/config.toml && npx supabase stop && npx supabase start
+    ```
