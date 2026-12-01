@@ -87,6 +87,9 @@ roughly one conventional commit or a small series of them, and each module gets 
 - A 429 (rate limit) on a token refresh counts as "refused" and signs the user out, because supabase-js drops the
   session for every refresh error except network and 5xx ones and the app follows it. To be covered by the security
   review.
+- On web, a missing `apps/mobile/.env` gives a blank white page, with the `ConfigError` only in the browser console,
+  because the error is thrown in an effect after the first render and nothing shows it on screen. See
+  [MOBILE.md](MOBILE.md#3-when-appsmobileenv-is-missing).
 
 **Exit check:** Victor logs a real gym session on a phone, including a stretch in airplane mode. A PR appears, an
 invited viewer sees the correct feed line, and revoking access removes it. Charts show the 16 imported weeks.
