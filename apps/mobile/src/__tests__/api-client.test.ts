@@ -91,6 +91,33 @@ describe('not signed in', () => {
   });
 });
 
+describe('a token that could not be read', () => {
+  // TODO(victor): turn this into a real test. It guards what docs/MOBILE.md says has no test.
+  //
+  // The case: `getAccessToken` (from the session) throws `ApiError(null, 'network_error')` when the
+  // stored token has expired and the refresh before it could not reach Supabase. The session is
+  // still valid, so the client must let that error through and must not sign the user out. Today it
+  // does, because it just awaits `getAccessToken` (client.ts, the line before the request is sent),
+  // but nothing would notice if someone wrapped that call in a try/catch that calls `signOut`.
+  //
+  // What to write, using `setup` above:
+  //   1. `const { client, fetch, getAccessToken, signOut } = setup([]);`
+  //   2. Make the token read fail: `getAccessToken.mockRejectedValueOnce(new ApiError(null,
+  //      NETWORK_ERROR, 'Could not refresh the session: Supabase was unreachable.'))`. Import
+  //      `NETWORK_ERROR` from '@/lib/api/errors' (`ApiError` is already imported).
+  //   3. `const error = await failure(client.request('/v1/me'));`
+  //   4. Assert what the user would notice, not how it works inside:
+  //        - `error` has `status: null` and `code: 'network_error'` (use `toMatchObject`);
+  //        - `signOut` was not called;
+  //        - `fetch` was not called, because there was no token to send.
+  //
+  // Then break it on purpose to see the test fail: in client.ts wrap the `getAccessToken` call in a
+  // try/catch that calls `signOut()`, run this file, and undo the change.
+  //
+  // `it.todo` shows up as "todo" in the test report and never fails the run. Replace it with `it`.
+  it.todo('lets the network_error from getAccessToken through, without signing out');
+});
+
 describe('token_expired', () => {
   it('refreshes once and retries once with the new token', async () => {
     const { client, fetch, authOf, refreshSession, signOut } = setup([
