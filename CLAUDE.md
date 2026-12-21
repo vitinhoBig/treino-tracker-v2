@@ -6,10 +6,11 @@ weeks of real training.
 **Current state: MVP in progress, foundations done.** The database (schema, RLS, PR detection, viewer masking) and the
 API skeleton (error format, token verification, `/v1/me`) are built and tested. The mobile app has sign-up, sign-in and
 sign-out behind a route guard, a session kept in secure storage, the query layer with its retry rule, and a home screen
-that shows the account ID from `/v1/me`, in English and Brazilian Portuguese. It has automated tests but has not yet
-been checked on a phone ([docs/MOBILE.md](docs/MOBILE.md) has the checklist). No training features exist yet. Folders
-in the map below that are not on disk yet arrive with their features. See [docs/ROADMAP.md](docs/ROADMAP.md) for what
-is done.
+that shows the account ID from `/v1/me`, in English and Brazilian Portuguese. It has automated tests, and it passed the
+phone checklist in [docs/MOBILE.md](docs/MOBILE.md) on an iPhone on 2026-12-21 (Expo Go SDK 58, local Supabase). It has
+not been checked on Android, in a production build, or with a missing `.env` on a phone. No training features exist
+yet. Folders in the map below that are not on disk yet arrive with their features. See
+[docs/ROADMAP.md](docs/ROADMAP.md) for what is done.
 
 ## Read before changing things
 

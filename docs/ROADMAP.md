@@ -23,12 +23,15 @@ roughly one conventional commit or a small series of them, and each module gets 
 - [x] FastAPI skeleton: `/health`, JWT verification, error format
 - [x] CI runs the API integration tests against a local Supabase
 - [x] Expo skeleton: routing with signed-in and signed-out route groups, TanStack Query, i18n (English, Brazilian
-  Portuguese), secure session storage. Running it on a phone: [MOBILE.md](MOBILE.md)
+  Portuguese), secure session storage. Ran on an iPhone on 2026-12-21 (Expo Go SDK 58, local Supabase). Not yet on
+  Android, in a production build, or with a missing `.env` on a phone. How to run it: [MOBILE.md](MOBILE.md)
 - [ ] Unit formatting: kg and lb display that shows the entered value (split out of the skeleton, not built yet)
 
 **Onboarding and profile**
 
-- [x] Sign up, sign in and sign out. Automated tests pass; the phone checklist in [MOBILE.md](MOBILE.md) is still to run
+- [x] Sign up, sign in and sign out. Automated tests pass, and the phone checklist in [MOBILE.md](MOBILE.md) passed on
+  an iPhone on 2026-12-21 (Expo Go SDK 58, local Supabase), including the airplane-mode refresh test. Not yet checked on
+  Android or in a production build
 - [ ] Onboarding questionnaire with the 13+ gate
 - [ ] Profile editing, including units and language
 - [ ] Permanent account deletion, including stored files, which database cascades don't reach
