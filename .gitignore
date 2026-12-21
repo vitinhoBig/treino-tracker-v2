@@ -6,6 +6,9 @@
 # Victor's personal v1 data
 data/
 
+# Supabase Studio's SQL Editor autosaves every query here. Scratch work, not part of the project.
+supabase/snippets/
+
 # Dependencies and build output
 node_modules/
 .venv/
