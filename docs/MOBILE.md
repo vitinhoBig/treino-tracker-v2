@@ -12,10 +12,39 @@ work by hand. Commands run from the repo root unless a step says otherwise.
 > on a café, campus or other shared network, don't test on the phone: use a network you control, such as your home
 > Wi-Fi.
 
+## Last run on a device
+
+The phone checklist below **passed on 2026-12-21**: every step of it, including the optional "refused" case in the
+airplane-mode section.
+
+- **Tested:** an iPhone, Expo Go for SDK 58, local Supabase, a home Wi-Fi network.
+- **Not tested:** the crash on a missing `apps/mobile/.env` on a phone (section 3 says what to expect, from the web
+  build only), a production build, and Android.
+
+The run also changed this guide: the SQL, the Expo account, the network check and the airplane-mode steps were fixed
+from what it showed.
+
 ## What you need
 
-- The phone and the laptop on the same Wi-Fi network. Guest networks often block devices from reaching each other.
-- Expo Go on the phone, from the App Store or Google Play.
+- The phone and the laptop on the same Wi-Fi network, and one that lets devices talk to each other. Guest networks often
+  don't: see [the check in step 1](#check-that-the-phone-can-reach-metro).
+- Expo Go on the phone. For installing it, follow Expo's
+  [Set up your environment](https://docs.expo.dev/get-started/set-up-your-environment/) page and pick your device
+  there. On 2026-12-21 its iPhone steps were: an active Apple Developer Program membership, `npx eas-cli@latest go` to
+  build Expo Go, then installing it through TestFlight. The page doesn't say whether the App Store version of Expo Go
+  opens SDK 58 projects, so this guide doesn't claim it does.
+- **A free Expo account, signed in on both sides (iPhone only).** Expo Go on a physical iPhone opens a project from your
+  development server only when Expo CLI on the laptop and Expo Go on the phone are signed in to the same Expo account
+  ([Expo's explanation](https://docs.expo.dev/troubleshooting/expo-go-sign-in-required/)). Create one at
+  [expo.dev/signup](https://expo.dev/signup) if you need to, then:
+  - On the laptop: `npx expo login`. To check which account it uses: `npx expo whoami`.
+  - On the phone: open Expo Go, tap the account icon in the top-right corner of the home tab, and sign in with the same
+    account.
+
+  Without it, Expo Go shows "You need to be signed in to Expo Go and Expo CLI to open your project", or a variant that
+  names the account that is missing or doesn't match. Expo CLI prints nothing about it, so the terminal looks fine. Tap
+  **Try Again** after signing in. If you sign in to a different account on the laptop, restart Metro. Android devices
+  and simulators aren't affected.
 - Docker running on the laptop, for local Supabase.
 
 ## 1. Start the services
@@ -32,7 +61,37 @@ uv --directory services/api run fastapi dev app/main.py --host 0.0.0.0
 npm --prefix apps/mobile start
 ```
 
-Scan the QR code with the phone's camera (iOS) or with Expo Go (Android).
+Scan the QR code with the phone's camera (iOS) or with Expo Go (Android). Metro also prints the address it announces,
+on a line like this:
+
+```text
+› Metro: exp://192.168.1.20:8081
+```
+
+### Check that the phone can reach Metro
+
+Being on the same Wi-Fi name, even in the same address range, doesn't prove the network lets the two devices talk. On a
+guest network, the phone got "Safari couldn't connect" to Metro while `curl` on the laptop worked. Before blaming the
+app, open this in **Safari on the phone**, with the address from the `Metro:` line:
+
+```text
+http://192.168.1.20:8081/status
+```
+
+You should see `packager-status:running`. Safari may offer to download a file instead of showing the text. That also
+means it worked. If it can't connect, the network is blocking the phone: switch to a network you control (see the
+warning at the top). `npx expo start --tunnel` doesn't help here, because the tunnel only reaches Metro, not Supabase or
+the API ([section 2](#2-the-env-files)).
+
+### When the laptop's address changes
+
+The laptop gets a different address when it joins another network. Metro announces the address it had when it started,
+and the app uses that address to find Supabase and the API. So after any change of network, stop Metro and start it
+again with `--clear`, then check that the `Metro:` line shows the new address:
+
+```bash
+npm --prefix apps/mobile start -- --clear
+```
 
 **Why `--host 0.0.0.0` for the API.** `fastapi dev` listens on `127.0.0.1` by default, which accepts connections from
 the laptop only. `0.0.0.0` accepts them from the network too, so the phone can reach it. Local Supabase needs nothing
@@ -187,11 +246,15 @@ This walk-through exercises **two paths**:
 - **Reading the access token** (`getAccessToken`) after the token has expired with no network, when the app comes
   back to the foreground and refetches the home data. The library tries to refresh first and can't.
 
+A refetch with a token that is **still valid** doesn't touch the refresh at all: the request just can't reach our API,
+which is a plain network error. Only the expired-token case (step 6) reaches the refresh.
+
 **By hand, this only proves that the session is kept.** The home screen shows the same message for every error (a known
 gap in the [roadmap](ROADMAP.md)), so the screen can't tell you that the failure was reported as `network_error`. That
 part is covered by one automated test: `session.test.tsx`, "reports a failed refresh that could not reach Supabase as a
-network error, not as signed out". No test checks that the API client passes that error on without signing out. It
-does today, because it simply awaits `getAccessToken`, but nothing guards it.
+network error, not as signed out". No test yet checks that the API client passes that error on without signing out. It
+does today, because it simply awaits `getAccessToken`, but nothing guards it: that test is a `TODO(victor)` in
+`api-client.test.ts`.
 
 It does **not** exercise the API client's own refresh, the one that runs when our API answers `token_expired` and the
 refresh then can't reach Supabase (the `unavailable` result in [API_AUTH.md](API_AUTH.md#when-the-refresh-fails)). By
@@ -202,12 +265,19 @@ ahead of expiry, so the API rarely sees an expired token at all. These are cover
 - a 5xx from Supabase during a refresh, and the three refresh results: `session.test.tsx`, "tokens for the API client"
 - the 15-second request timeout: `api-client.test.ts`, `timeout`
 
-### Why the home screen stays quiet while offline
+### When the home screen refetches
 
-The home data is fetched when the screen opens, when the app comes back to the foreground (once the data is older than
-60 seconds), and when you tap **Try again**, which only appears after an error. Nothing refetches it while the app just
-stays open: there is no polling, and the app doesn't watch the network state. So with the app left in front, going
-offline shows no error at all. The steps below send the app to the background and back to make it refetch.
+The home data is fetched when the screen opens, when the app becomes active again and the data is older than 60 seconds,
+and when you tap **Try again**, which only appears after an error. There is no polling, and the app doesn't watch the
+network state. So with the app left untouched, going offline shows nothing.
+
+But anything that takes the app out of the active state and back counts as coming back (`src/lib/query/focus.ts`: only
+`active` counts as focused). On an iPhone that includes opening and closing **Control Center**, which is how most people
+switch airplane mode on. That is what happened on 2026-12-21: the "We couldn't load your account." message and
+**Try again** appeared as soon as airplane mode was switched on through Control Center, with the ID still on screen and
+no sign-in screen. Switching it off the same way refetched again, and the message cleared. That the cause is the
+app-state change is my reading of the code, not something I measured. On Android the quick-settings panel may not change
+the app state: if no message appears, send the app to the background and back instead.
 
 ### Steps
 
@@ -226,10 +296,13 @@ offline shows no error at all. The steps below send the app to the background an
    ```sql
    select created_at, revoked
    from auth.refresh_tokens
-   where user_id = (select id from auth.users where email = 'victor+1@example.com')
+   where user_id = (select id::text from auth.users where email = 'victor+1@example.com')
    order by created_at desc
    limit 5;
    ```
+
+   The `::text` is needed: `auth.refresh_tokens.user_id` is text, `auth.users.id` is a UUID, and comparing them without
+   it fails with "operator does not exist: character varying = uuid".
 
    Each refresh adds a row and revokes the previous one. Run it again after a minute: there are new rows, and exactly
    one has `revoked = false`.
@@ -239,45 +312,50 @@ offline shows no error at all. The steps below send the app to the background an
 
    A locked screen takes the app out of the foreground, which stops the refresh timer, and the test would no longer
    exercise it.
-5. **Go offline, with the app in front.** Turn on airplane mode, with Wi-Fi off. Keep the app open on the home screen
-   for at least 3 minutes, longer than the token's lifetime. What you should see:
-   - The app stays on the home screen, your ID is still shown, and the sign-in screen never appears.
-   - No error and no **Try again** (see [why](#why-the-home-screen-stays-quiet-while-offline)).
-   - In Studio on the laptop, the query from step 3 shows no new rows.
-6. **Send the app to the background and bring it back, still offline.** Go to the phone's home screen, wait a few
-   seconds, and open Expo Go again. Coming back counts as focus, and the home data is older than 60 seconds, so the app
-   refetches it. That needs a fresh token, which needs a refresh that can't reach Supabase. Keep the app in front while
-   you wait, because the query pauses its retries while the app is in the background. What you should see:
-   - "We couldn't load your account." and **Try again** appear.
-   - The ID stays on screen under the message.
+5. **Go offline.** Open Control Center, turn on airplane mode, check that Wi-Fi is off too, and close Control Center.
+   What you should see, and saw on 2026-12-21:
+   - "We couldn't load your account." and **Try again** appear almost at once (see
+     [why](#when-the-home-screen-refetches)). The refetch can't reach our API. The token is still valid, so no refresh
+     is involved yet.
+   - Your ID stays on screen under the message, and the sign-in screen never appears.
+   - In Studio on the laptop, the query from step 3 gets no new rows while the phone is offline.
+6. **Let the token expire while offline.** Keep the app in front, offline, for at least 3 minutes, longer than the
+   token's lifetime. Then tap **Try again**. The refetch now needs a fresh token, which needs a refresh that can't reach
+   Supabase. What you should see:
+   - The message stays, and the ID stays on screen.
    - The sign-in screen never appears.
 
-   **How long it takes**, from the code of the installed versions (supabase-js 2.119.0, TanStack Query 5.106.1):
+   **How long the message takes to settle**, from the code of the installed versions (supabase-js 2.119.0, TanStack
+   Query 5.106.1), not measured on a device:
    - **The first try needs a refresh.** If no refresh has failed in the last 60 seconds, supabase-js keeps retrying it
      for close to 30 seconds (about 25 seconds if each offline request fails at once). If one failed less than 60
      seconds ago, supabase-js answers with that remembered failure straight away.
    - **The query then retries 3 times**, after 1, 2 and 4 seconds, and each retry gets the remembered failure at once.
-   - **So expect roughly 7 to 35 seconds after the app comes back.** That assumes the phone fails each offline request
-     immediately, which is the usual airplane-mode behaviour but which I haven't measured on a device. If the requests
-     hang instead, each one waits for the phone's own network timeout. Nothing in supabase-js or in the app sets a
-     timeout for a refresh, so I can't give an upper bound for that case. If no message has appeared after 2 minutes,
-     note it as a finding.
-7. **Go back online.** Turn airplane mode off and Wi-Fi on. **Wait a full minute before tapping Try again.**
-   supabase-js remembers a failed refresh for 60 seconds and answers with that failure, so tapping sooner can show the
-   error again (still without signing you out). Once the minute is up, the timer refreshes (a new row in step 3's
-   query). Tap **Try again**: the message and the button go away, and the ID stays. You were never asked to sign in.
+   - **So expect roughly 7 to 35 seconds**, assuming the phone fails each offline request immediately, which is the
+     usual airplane-mode behaviour. If the requests hang instead, each one waits for the phone's own network timeout,
+     and nothing in supabase-js or in the app sets one for a refresh. If you are still waiting after 2 minutes, note it
+     as a finding.
+7. **Go back online.** Open Control Center, turn airplane mode off and Wi-Fi on. What was seen on 2026-12-21: the
+   message cleared almost at once, without waiting and without tapping **Try again**, because switching back also
+   brought the app to the foreground and the refetch succeeded. You were never asked to sign in, and the query from
+   step 3 shows a new row once the refresh has gone through.
+
+   What the code does, in case it doesn't clear: supabase-js remembers a failed refresh for 60 seconds (per refresh
+   token) and answers with that failure instead of asking Supabase again. A refetch inside that window can therefore
+   fail again, still without signing you out. If the message is still there, tap **Try again**, and if that fails, tap
+   it again a little later.
 8. **Fail condition.** If the sign-in screen appears at any point during steps 5 to 7, that is a bug. Note the time and
    save `docker logs supabase_auth_treino-tracker-v2`.
 9. **Optional: the opposite case.** A refresh that Supabase *refuses* must sign you out. This needs the short token
    lifetime still on, so do it before step 11. With the phone online and the app on home, run this in Studio, with
-   your ID:
+   your ID (the one on the home screen):
 
    ```sql
    delete from auth.sessions where user_id = '<your id>';
    ```
 
-   At the next refresh (within about a minute) Supabase refuses the refresh token, and the app should go to the
-   sign-in screen by itself.
+   This one needs no cast: `auth.sessions.user_id` is a UUID. At the next refresh (within about a minute) Supabase
+   refuses the refresh token, and the app goes to the sign-in screen by itself. That is what happened on 2026-12-21.
 10. **Put auto-lock back** to the setting you noted in step 4.
 11. **Restore the token lifetime**, and restart Supabase:
 
