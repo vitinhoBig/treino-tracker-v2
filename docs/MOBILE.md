@@ -26,13 +26,14 @@ from what it showed.
 
 ## What you need
 
+Don't pay for any Expo or Apple subscription to follow this guide. If a step asks for one, stop.
+
 - The phone and the laptop on the same Wi-Fi network, and one that lets devices talk to each other. Guest networks often
   don't: see [the check in step 1](#check-that-the-phone-can-reach-metro).
-- Expo Go on the phone. For installing it, follow Expo's
-  [Set up your environment](https://docs.expo.dev/get-started/set-up-your-environment/) page and pick your device
-  there. On 2026-12-21 its iPhone steps were: an active Apple Developer Program membership, `npx eas-cli@latest go` to
-  build Expo Go, then installing it through TestFlight. The page doesn't say whether the App Store version of Expo Go
-  opens SDK 58 projects, so this guide doesn't claim it does.
+- Expo Go on the phone. Expo's page for installing it is
+  [Set up your environment](https://docs.expo.dev/get-started/set-up-your-environment/). On 2026-12-21 an iPhone opened
+  the SDK 58 project in Expo Go with no paid membership. This guide hasn't verified where that copy of Expo Go came
+  from, or how Expo's page relates to it.
 - **A free Expo account, signed in on both sides (iPhone only).** Expo Go on a physical iPhone opens a project from your
   development server only when Expo CLI on the laptop and Expo Go on the phone are signed in to the same Expo account
   ([Expo's explanation](https://docs.expo.dev/troubleshooting/expo-go-sign-in-required/)). Create one at
