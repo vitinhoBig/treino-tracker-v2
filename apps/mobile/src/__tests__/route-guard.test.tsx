@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { act, screen } from 'expo-router/testing-library';
 import * as SplashScreen from 'expo-splash-screen';
+import { Text } from 'react-native';
 
 import i18n from '@/lib/i18n';
 import { sessionOf } from '@/test-support/app-providers';
@@ -122,5 +123,32 @@ describe('the route guard', () => {
     await app.emit('INITIAL_SESSION', null);
 
     expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The guard redirects to the (auth) group, not to a screen, so the group decides which of its
+// screens opens. Left to the router's default, the shortest file name wins, and a screen added
+// later could take sign-in's place.
+describe('the screen a signed-out user is redirected to', () => {
+  const withShorterScreen = { extraRoutes: { '(auth)/verify': () => <Text>Verify your code</Text> } };
+
+  it('is sign-in when the app opens on a protected address', async () => {
+    const app = await renderApp('/', withShorterScreen);
+
+    await app.emit('INITIAL_SESSION', null);
+
+    expect(app.getPathname()).toBe('/sign-in');
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy();
+  });
+
+  it('is sign-in after signing out', async () => {
+    const app = await renderApp('/', withShorterScreen);
+    await app.emit('INITIAL_SESSION', sessionOf('alice'));
+    await screen.findByText('Hello, treino-tracker');
+
+    await app.emit('SIGNED_OUT', null);
+
+    expect(app.getPathname()).toBe('/sign-in');
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy();
   });
 });

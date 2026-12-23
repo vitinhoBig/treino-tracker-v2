@@ -3,7 +3,8 @@ import { cleanup, renderRouter } from 'expo-router/testing-library';
 
 import AppLayout from '@/app/(app)/_layout';
 import HomeScreen from '@/app/(app)/index';
-import AuthLayout from '@/app/(auth)/_layout';
+// The whole module, not only the component, so the router also reads its unstable_settings.
+import * as authLayout from '@/app/(auth)/_layout';
 import SignInScreen from '@/app/(auth)/sign-in';
 import SignUpScreen from '@/app/(auth)/sign-up';
 import i18n from '@/lib/i18n';
@@ -13,7 +14,14 @@ import { SplashGate } from '@/lib/auth/splash-gate';
 import { fakeApi, TestProviders } from './app-providers';
 import { fakeAuth } from './fake-auth';
 
-export async function renderApp(initialUrl = '/', { apiReplies = [] as (Error | 'ok')[] } = {}) {
+export async function renderApp(
+  initialUrl = '/',
+  {
+    apiReplies = [] as (Error | 'ok')[],
+    // Screens the app doesn't have, for tests about how routes are chosen.
+    extraRoutes = {} as Record<string, () => React.JSX.Element>,
+  } = {},
+) {
   const auth = fakeAuth();
   const api = fakeApi(apiReplies);
   function Root() {
@@ -27,11 +35,12 @@ export async function renderApp(initialUrl = '/', { apiReplies = [] as (Error | 
   const view = await renderRouter(
     {
       _layout: Root,
-      '(auth)/_layout': AuthLayout,
+      '(auth)/_layout': authLayout,
       '(auth)/sign-in': SignInScreen,
       '(auth)/sign-up': SignUpScreen,
       '(app)/_layout': AppLayout,
       '(app)/index': HomeScreen,
+      ...extraRoutes,
     },
     { initialUrl },
   );
