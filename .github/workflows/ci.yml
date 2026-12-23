@@ -68,7 +68,13 @@ jobs:
       # Builds the web app. This catches mistakes that typecheck and tests miss, such as a test file placed
       # in src/app, where Expo Router would treat it as a page.
       - run: npx expo export --platform web --output-dir dist
-      - run: npx expo-doctor
+      # expo-doctor without its version check. That check compares installed packages with what Expo expects
+      # today, so a new Expo release turned this job red on commits that changed no dependency. The other
+      # checks still run, and --verbose lists them in the log. The full run, versions included, is weekly in
+      # expo-drift.yml, and by hand after any change to mobile dependencies (see CLAUDE.md).
+      - run: npx expo-doctor --verbose
+        env:
+          EXPO_DOCTOR_SKIP_DEPENDENCY_VERSION_CHECK: "1"
       
   database:
     name: Database

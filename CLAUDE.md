@@ -110,6 +110,7 @@ uv --directory services/api run ruff check .
 npm --prefix apps/mobile run lint
 (cd apps/mobile && npx expo customize tsconfig.json)  # Route types without the dev server, as CI does
 npm --prefix apps/mobile run typecheck
+(cd apps/mobile && npx expo-doctor)                  # Full check. Required after changing mobile dependencies
 
 # Database
 npx supabase migration new <name>
@@ -156,6 +157,10 @@ npx supabase db reset                                # Rebuild locally from migr
 
 CI (`.github/workflows/ci.yml`) runs the API, API integration, mobile and database checks on every push. When you change a command in the
 Commands section, change the workflow to match. Node is pinned in `.nvmrc`, and actions are pinned to commit SHAs.
+
+**After changing mobile dependencies, run the full `npx expo-doctor` in `apps/mobile`.** Push CI skips its version check,
+so that a new Expo release doesn't turn unrelated commits red. The weekly `expo-drift.yml` workflow runs the full check
+against `main`.
 
 Database tests live in `supabase/tests/` and share data through `helpers/fixtures.psql`. A new table needs its fixture row
 and a row in `rls_read_matrix_test.sql`; if it holds a user's data, it also goes in `rls_write_test.sql`. Once a migration

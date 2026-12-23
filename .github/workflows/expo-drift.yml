@@ -1,0 +1,39 @@
+# Tells us when Expo has published versions newer than the ones we have installed.
+#
+# This is separate from ci.yml on purpose. The answer changes when Expo releases, not when we push, so in push CI
+# it turned unrelated commits red. A failed run here means "there are updates to take", not "the code is broken".
+# Take them with `npx expo install --fix` in apps/mobile, as their own commit.
+#
+# GitHub runs schedules, and offers "Run workflow", only for workflow files on the default branch.
+# Actions are pinned to the same commit SHAs as ci.yml. Update both together.
+name: Expo drift
+
+on:
+  schedule:
+    # Mondays at 09:23 UTC. Not on the hour, when GitHub's scheduler is busiest and may delay or drop runs.
+    - cron: "23 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  doctor:
+    name: expo-doctor
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci
+      # Every check, including the version check that push CI skips.
+      - run: npx expo-doctor --verbose
