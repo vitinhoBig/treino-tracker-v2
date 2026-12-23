@@ -11,11 +11,13 @@ export function RootNavigator() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       {/* While the stored session is still loading the splash screen covers everything, and the
-          navigator needs at least one group to exist, so loading counts as signed out. */}
-      <Stack.Protected guard={!signedIn} redirectTo="/">
+          navigator needs at least one group to exist, so loading counts as signed out.
+          `redirectTo` takes a route name of this navigator, not a URL. A group opens its first
+          screen: home in (app), sign-in in (auth). */}
+      <Stack.Protected guard={!signedIn} redirectTo="(app)">
         <Stack.Screen name="(auth)" />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn} redirectTo="/sign-in">
+      <Stack.Protected guard={signedIn} redirectTo="(auth)">
         <Stack.Screen name="(app)" />
       </Stack.Protected>
     </Stack>

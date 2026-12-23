@@ -93,6 +93,20 @@ describe('the route guard', () => {
     expect(screen.getByText('Hello, treino-tracker')).toBeTruthy();
   });
 
+  it.each(['/sign-in', '/sign-up'])(
+    'takes someone who is signed in and opens the app on %s to the home screen',
+    async (address) => {
+      const app = await renderApp(address);
+
+      await app.emit('INITIAL_SESSION', sessionOf('alice'));
+
+      expect(await screen.findByText('Hello, treino-tracker')).toBeTruthy();
+      expect(app.getPathname()).toBe('/');
+      expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Create your account' })).toBeNull();
+    },
+  );
+
   it('keeps a signed-out visitor who opens the app on a protected address on the sign-in screen', async () => {
     const app = await renderApp('/');
     expect(app.getPathname()).not.toBe('/'); // redirected even before the stored session has loaded
