@@ -7,6 +7,8 @@ import { FormError, FormScreen, PrimaryButton, TextField } from '@/components/fo
 import { useSession } from '@/lib/auth/session';
 import { useCredentialsForm } from '@/lib/auth/use-credentials-form';
 
+// Both links go to sign-in with `dismissTo`, which returns to the one underneath. `replace` would put
+// a second copy on top of it.
 export default function SignUpScreen() {
   const { t } = useTranslation();
   const { signUp } = useSession();
@@ -22,7 +24,7 @@ export default function SignUpScreen() {
       <FormScreen title={t('auth.checkEmail.title')}>
         <Text style={styles.body}>{t('auth.checkEmail.body', { email: confirmationSentTo })}</Text>
         <View style={styles.footer}>
-          <Link href="/sign-in" replace style={styles.link}>
+          <Link href="/sign-in" dismissTo style={styles.link}>
             {t('auth.checkEmail.toSignIn')}
           </Link>
         </View>
@@ -59,7 +61,7 @@ export default function SignUpScreen() {
         onPress={form.submit}
       />
       <View style={styles.footer}>
-        <Link href="/sign-in" replace style={styles.link}>
+        <Link href="/sign-in" dismissTo style={styles.link}>
           {t('auth.signUp.toSignIn')}
         </Link>
       </View>

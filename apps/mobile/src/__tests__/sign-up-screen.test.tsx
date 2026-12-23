@@ -1,5 +1,6 @@
 import { AuthApiError } from '@supabase/supabase-js';
 import { screen, userEvent } from '@testing-library/react-native';
+import { router } from 'expo-router';
 
 import i18n from '@/lib/i18n';
 import { sessionOf } from '@/test-support/app-providers';
@@ -136,5 +137,53 @@ describe('the sign-up form', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
     expect(screen.getByLabelText('Email').props.value).toBe('ana@example.com');
     expect(screen.queryByText('Check your email')).toBeNull();
+  });
+});
+
+// Sign-in is the bottom of the signed-out stack. Going "back" to it must not add a second copy on
+// top, or a swipe back from sign-in would show sign-in again.
+describe('going to sign-in leaves nothing to go back to', () => {
+  async function openSignUpFromSignIn() {
+    const app = await renderApp('/');
+    await app.emit('INITIAL_SESSION', null);
+    const user = userEvent.setup();
+    await user.press(await screen.findByText('New here? Create an account'));
+    await screen.findByRole('heading', { name: 'Create your account' });
+    expect(router.canGoBack()).toBe(true); // sign-in is underneath
+    return { ...app, user };
+  }
+
+  async function expectOnlySignIn(app: { getPathname: () => string }) {
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy();
+    expect(app.getPathname()).toBe('/sign-in');
+    expect(router.canGoBack()).toBe(false);
+  }
+
+  it('from the sign-up form, reached from sign-in', async () => {
+    const app = await openSignUpFromSignIn();
+
+    await app.user.press(screen.getByText('Already have an account? Sign in'));
+
+    await expectOnlySignIn(app);
+  });
+
+  it('from the check-email screen', async () => {
+    const app = await openSignUpFromSignIn();
+    app.auth.signUp.mockResolvedValueOnce({ data: { session: null }, error: null });
+    await fillIn(app.user, 'ana@example.com', 'secret1');
+    await app.user.press(createAccount());
+    await screen.findByRole('heading', { name: 'Check your email' });
+
+    await app.user.press(screen.getByText('Back to sign in'));
+
+    await expectOnlySignIn(app);
+  });
+
+  it('from a sign-up screen opened by address', async () => {
+    const app = await openSignUp();
+
+    await app.user.press(screen.getByText('Already have an account? Sign in'));
+
+    await expectOnlySignIn(app);
   });
 });
